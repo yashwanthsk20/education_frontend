@@ -10,6 +10,7 @@ import StatsCounter from '../../components/StatsCounter/StatsCounter.jsx';
 import StatsBanner from '../../components/StatsBanner/StatsBanner.jsx';
 import CareerJourney from '../../components/CareerJourney/CareerJourney.jsx';
 import StudentReviews from '../../components/StudentReviews/StudentReviews.jsx';
+import GoogleReviews from '../../components/GoogleReviews/GoogleReviews.jsx';
 import MotionReveal from '../../motion/MotionReveal.jsx';
 import AnimatedText from '../../motion/AnimatedText.jsx';
 import OutlineIcon from '../../components/icons/OutlineIcon.jsx';
@@ -36,6 +37,7 @@ export default function Home() {
       <CollegeSpotlight />
       <StatsBanner />
       <StudentReviews />
+      <GoogleReviews />
 
       <section className="mmc-cta-band">
         <div className="container mmc-cta-band-inner">

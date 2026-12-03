@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import api from '../../api/api.js';
 import { useAuth } from '../../context/useAuth.js';
 import CareerReportCard from '../../components/CareerReportCard/CareerReportCard.jsx';
+import EducationPathSection from '../../components/EducationPathSection/EducationPathSection.jsx';
 import './CareerAssessment.css';
 import { loadRazorpayScript } from '../../utils/razorpay.js';
 
@@ -19,6 +20,14 @@ const ALLOW_DEV_SKIP_PAYMENT = import.meta.env.VITE_ALLOW_DEV_SKIP_PAYMENT === '
 
 // How long the "selected" tick is shown before auto-advancing (ms)
 const ADVANCE_DELAY = 350;
+
+// Used only if the education-levels API cannot be reached at all.
+const FALLBACK_LEVELS = [
+  { key: '10th', label: '10th Standard (SSLC)', subtitle: 'Find the best stream or diploma after 10th' },
+  { key: '11th', label: '11th Standard (1st PU)', subtitle: 'Plan your entrance prep and subject focus' },
+  { key: '12th', label: '12th / PU / +2', subtitle: 'Find the best degree or course after 12th' },
+  { key: 'degree', label: 'Degree / Graduation', subtitle: 'Find the best masters, exam or job route' },
+];
 
 // Small just-in-case fallback if the admin question bank is ever completely empty.
 const FALLBACK_SECTIONS = {
@@ -55,6 +64,8 @@ export default function CareerAssessment() {
   const [phase, setPhase] = useState('intro'); // intro | quiz | result
   const [sections, setSections] = useState(null);
   const [careerValueOptions, setCareerValueOptions] = useState([]);
+  const [educationLevels, setEducationLevels] = useState([]);
+  const [educationLevel, setEducationLevel] = useState('');
   const [access, setAccess] = useState({ freeAccess: false, assessmentFee: 199 });
   const [paymentId, setPaymentId] = useState(null);
   const [isFree, setIsFree] = useState(false);
@@ -83,6 +94,15 @@ export default function CareerAssessment() {
     api.get('/career-values').then((res) => setCareerValueOptions(res.data.values || [])).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    api.get('/education-levels')
+      .then((res) => {
+        const list = res.data.levels || [];
+        setEducationLevels(list.length ? list : FALLBACK_LEVELS);
+      })
+      .catch(() => setEducationLevels(FALLBACK_LEVELS));
+  }, []);
+
   // Clear any pending auto-advance if the page is left
   useEffect(() => () => clearTimeout(timerRef.current), []);
 
@@ -90,6 +110,11 @@ export default function CareerAssessment() {
     if (!sections) return [];
     return SECTION_ORDER.flatMap((cat) => (sections[cat] || []).map((q) => ({ ...q, category: cat })));
   }, [sections]);
+
+  const selectedLevelLabel = useMemo(
+    () => educationLevels.find((l) => l.key === educationLevel)?.label || '',
+    [educationLevels, educationLevel]
+  );
 
   const loadQuestionsAndGo = async () => {
     setLoading(true); setError('');
@@ -112,6 +137,7 @@ export default function CareerAssessment() {
 
   const startAssessment = async () => {
     if (!student) { navigate('/login'); return; }
+    if (!educationLevel) { setError('Please select your current class / education level first.'); return; }
     setLoading(true); setError('');
     try {
       if (access.freeAccess) {
@@ -166,6 +192,7 @@ export default function CareerAssessment() {
   // Dev/demo shortcut - only rendered when VITE_ALLOW_DEV_SKIP_PAYMENT is set.
   const skipPaymentDev = async () => {
     if (!student) { navigate('/login'); return; }
+    if (!educationLevel) { setError('Please select your current class / education level first.'); return; }
     setIsFree(true); setPaymentId(null);
     await loadQuestionsAndGo();
   };
@@ -185,6 +212,7 @@ export default function CareerAssessment() {
       const payload = {
         studentInfo: { fullName: student?.fullName || '' },
         academicProfile: {},
+        educationLevel,
         careerValues: selectedValues,
         answers: Object.entries(finalAnswers).map(([questionId, selectedOptionIndex]) => ({ questionId, selectedOptionIndex })),
         paymentId, isFreeViaSubscription: isFree,
@@ -198,7 +226,7 @@ export default function CareerAssessment() {
     } finally {
       setLoading(false);
     }
-  }, [student, selectedValues, paymentId, isFree]);
+  }, [student, selectedValues, paymentId, isFree, educationLevel]);
 
   const goTo = useCallback((index, dir) => {
     setDirection(dir);
@@ -286,7 +314,7 @@ export default function CareerAssessment() {
         {phase === 'intro' && (
           <p className="mmc-ca-title-sub">
             Four quick interactive sections - Interests, Aptitude, Personality and Career Orientation -
-            answered one tap at a time. Your personalized report is ready right after.
+            answered one tap at a time. Your personalized report, with the best path for your class, is ready right after.
           </p>
         )}
       </div>
@@ -303,6 +331,22 @@ export default function CareerAssessment() {
                 <li>{access.freeAccess ? 'You have free access via your active subscription.' : `One-time fee of ₹${access.assessmentFee} applies (free for subscribers).`}</li>
                 <li>Your report is saved to your dashboard and downloadable as a PDF.</li>
               </ul>
+
+              <div className="mmc-ca-level">
+                <span className="mmc-ca-level-label">First, select your current class / education level</span>
+                <div className="mmc-ca-level-grid">
+                  {educationLevels.map((l) => (
+                    <button
+                      key={l.key} type="button"
+                      className={`mmc-ca-level-card ${educationLevel === l.key ? 'selected' : ''}`}
+                      onClick={() => { setEducationLevel(l.key); setError(''); }}
+                    >
+                      <strong>{l.label}</strong>
+                      {l.subtitle && <span>{l.subtitle}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               {careerValueOptions.length > 0 && (
                 <div className="mmc-ca-quick-values">
@@ -325,11 +369,11 @@ export default function CareerAssessment() {
               {error && <p className="mmc-ca-error">{error}</p>}
 
               <div className="mmc-ca-start-actions">
-                <button className="btn-primary" onClick={startAssessment} disabled={loading}>
+                <button className="btn-primary" onClick={startAssessment} disabled={loading || !educationLevel}>
                   {loading ? 'Preparing...' : (access.freeAccess ? 'Start Free Assessment' : `Pay ₹${access.assessmentFee} & Start`)} →
                 </button>
                 {ALLOW_DEV_SKIP_PAYMENT && !access.freeAccess && (
-                  <button className="btn-outline mmc-ca-dev-skip" onClick={skipPaymentDev} disabled={loading} type="button">
+                  <button className="btn-outline mmc-ca-dev-skip" onClick={skipPaymentDev} disabled={loading || !educationLevel} type="button">
                     ⚡ Skip Payment (Dev/Demo)
                   </button>
                 )}
@@ -356,14 +400,11 @@ export default function CareerAssessment() {
               </div>
               <p className="mono mmc-ca-quiz-counter">
                 Question {current + 1} of {flatQuestions.length} · {currentMeta.label}
+                {selectedLevelLabel ? ` · ${selectedLevelLabel}` : ''}
               </p>
 
-              {/*
-                KEY FIX: everything that depends on the question is keyed by the
-                question id. React now tears down and rebuilds the option buttons
-                for every new question, so no button can carry over the
-                hover/focus/selected look of the previous question.
-              */}
+              {/* Everything that depends on the question is keyed by the question id,
+                  so React rebuilds the option buttons for every new question. */}
               <div key={currentQuestion.id} className={`mmc-ca-quiz-slide slide-${direction}`}>
                 <h3 className="mmc-ca-quiz-question-anim">{currentQuestion.question}</h3>
                 <div className="mmc-ca-quiz-options" role="radiogroup" aria-label={currentQuestion.question}>
@@ -411,7 +452,10 @@ export default function CareerAssessment() {
           )}
 
           {phase === 'result' && result && (
-            <CareerReportCard report={result} studentName={student?.fullName} />
+            <>
+              <CareerReportCard report={result} studentName={student?.fullName} />
+              <EducationPathSection report={result} />
+            </>
           )}
         </div>
       </section>

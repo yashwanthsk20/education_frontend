@@ -126,11 +126,12 @@ export default function ManageAssessments() {
           {results.length === 0 ? <div className="empty-state">No assessment results yet.</div> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Student</th><th>Archetype</th><th>Top Field</th><th>Date</th></tr></thead>
+                <thead><tr><th>Student</th><th>Class</th><th>Archetype</th><th>Top Field</th><th>Date</th></tr></thead>
                 <tbody>
                   {results.map((r) => (
                     <tr key={r._id}>
                       <td>{r.student?.fullName} <br /><small>{r.student?.email}</small></td>
+                      <td>{r.educationLevel || '-'}</td>
                       <td>{r.result?.archetype || '-'}</td>
                       <td>{r.result?.topField || r.recommendedStreams?.join(', ') || '-'}</td>
                       <td>{new Date(r.createdAt).toLocaleDateString()}</td>

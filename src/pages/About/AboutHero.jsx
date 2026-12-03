@@ -43,7 +43,9 @@ export default function AboutHero() {
           </div>
 
           <MotionReveal variant="left" delay={staggerDelay(1)} className="mmc-float-card mmc-float-card--tl mmc-float">
-            <div className="mmc-float-avatar mmc-float-avatar--lime">RM</div>
+          <div className="mmc-float-avatar mmc-float-avatar--lime">
+  <img src="/images/rajeev.png" alt="Rajeev M P" />
+</div>
             <div>
               <strong>Rajeev M P</strong>
               <span>Career Counsellor</span>
@@ -51,7 +53,9 @@ export default function AboutHero() {
           </MotionReveal>
 
           <MotionReveal variant="right" delay={staggerDelay(2)} className="mmc-float-card mmc-float-card--tr mmc-float">
-            <div className="mmc-float-avatar mmc-float-avatar--teal">RK</div>
+           <div className="mmc-float-avatar mmc-float-avatar--teal">
+  <img src="/images/raksith.png" alt="Rakshith Kumar" />
+</div>
             <div>
               <strong>Rakshith Kumar</strong>
               <span>Admissions Head</span>

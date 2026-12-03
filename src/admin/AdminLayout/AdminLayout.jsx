@@ -28,6 +28,7 @@ const NAV_GROUPS = [
     label: 'Referrals',
     items: [
       { to: '/admin/referrals', label: '🎁 Assessment/Sub Referrals' },
+      { to: '/admin/referral-network', label: '🌳 Referral Levels & Payouts' },
       { to: '/admin/college-referrals', label: '🏫 College Referrals' },
       { to: '/admin/college-interest', label: '📋 College Interest Leads' },
     ],

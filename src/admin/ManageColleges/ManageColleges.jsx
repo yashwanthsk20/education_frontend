@@ -1,18 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import api, { getImageUrl } from '../../api/api.js';
 import AdminPagination from '../AdminPagination.jsx';
 import { COURSE_CATEGORIES } from '../../data/courseCategories.js';
 import '../AdminCommon.css';
 import './ManageColleges.css';
 
-// NEW: options for the College page "Area" and "Course Type" filters
+// options for the College page "Area" and "Course Type" filters
 const AREA_OPTIONS = ['North', 'South', 'East', 'West', 'Central'];
 const COURSE_TYPE_OPTIONS = ['Full Time', 'Part Time', 'Online'];
 
 const emptyForm = {
   name: '', code: '', location: '', state: '', type: 'Private',
-  area: '',                 // NEW
-  courseTypes: ['Full Time'], // NEW
+  area: '',
+  courseTypes: ['Full Time'],
   establishedYear: '', affiliatedUniversity: '',
   about: '', description: '', rating: '', ranking: '',
   accreditations: '', specializations: '', facilities: '',
@@ -42,6 +42,18 @@ export default function ManageColleges() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // ---- NEW: bulk upload state ----
+  const [showBulk, setShowBulk] = useState(false);
+  const [bulkFile, setBulkFile] = useState(null);
+  const [bulkDuplicates, setBulkDuplicates] = useState('update'); // 'update' | 'skip'
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkDownloading, setBulkDownloading] = useState(false);
+  const [bulkError, setBulkError] = useState('');
+  const [bulkResult, setBulkResult] = useState(null);
+  const bulkInputRef = useRef(null);
+  const [bulkImages, setBulkImages] = useState([]);
+  const bulkImagesRef = useRef(null);
+
   const load = (p = page, s = search) =>
     api.get('/colleges', { params: { page: p, limit: 12, search: s } })
       .then((res) => { setColleges(res.data.colleges); setPagination(res.data.pagination); });
@@ -57,8 +69,8 @@ export default function ManageColleges() {
   const openEdit = (c) => {
     setForm({
       name: c.name || '', code: c.code || '', location: c.location || '', state: c.state || '', type: c.type || 'Private',
-      area: c.area || '', // NEW
-      courseTypes: Array.isArray(c.courseTypes) && c.courseTypes.length ? c.courseTypes : ['Full Time'], // NEW
+      area: c.area || '',
+      courseTypes: Array.isArray(c.courseTypes) && c.courseTypes.length ? c.courseTypes : ['Full Time'],
       establishedYear: c.establishedYear || '', affiliatedUniversity: c.affiliatedUniversity || '',
       about: c.about || '', description: c.description || '', rating: c.rating || '', ranking: c.ranking || '',
       accreditations: toCommaList(c.accreditations), specializations: toCommaList(c.specializations), facilities: toCommaList(c.facilities),
@@ -86,7 +98,7 @@ export default function ManageColleges() {
     }));
   };
 
-  // NEW: tick / untick a course type (Full Time / Part Time / Online)
+  // tick / untick a course type (Full Time / Part Time / Online)
   const toggleCourseType = (label) => {
     setForm((f) => ({
       ...f,
@@ -114,8 +126,8 @@ export default function ManageColleges() {
       fd.append('location', form.location);
       fd.append('state', form.state);
       fd.append('type', form.type);
-      fd.append('area', form.area);                        // NEW
-      fd.append('courseTypes', form.courseTypes.join(', ')); // NEW
+      fd.append('area', form.area);
+      fd.append('courseTypes', form.courseTypes.join(', '));
       if (form.establishedYear) fd.append('establishedYear', form.establishedYear);
       fd.append('affiliatedUniversity', form.affiliatedUniversity);
       fd.append('about', form.about);
@@ -125,8 +137,6 @@ export default function ManageColleges() {
       fd.append('accreditations', form.accreditations);
       fd.append('specializations', form.specializations);
       fd.append('facilities', form.facilities);
-      // Sent as a comma-separated string, same format as specializations
-      // (program labels contain no commas). Backend splits it - see server-changes.md
       fd.append('programs', form.programs.join(', '));
       fd.append('fees', JSON.stringify({
         tuitionAnnual: Number(form.tuitionAnnual) || 0,
@@ -174,6 +184,89 @@ export default function ManageColleges() {
     setForm((f) => ({ ...f, [key]: val }));
   };
 
+  /* ====================== NEW: BULK UPLOAD ====================== */
+  const openBulk = () => {
+    setBulkFile(null); setBulkResult(null); setBulkError(''); setBulkDuplicates('update'); setBulkImages([]);
+    if (bulkInputRef.current) bulkInputRef.current.value = '';
+    if (bulkImagesRef.current) bulkImagesRef.current.value = '';
+    setShowBulk(true);
+  };
+
+  // The template endpoint needs the admin token, so it is fetched through the
+  // axios instance (which adds the Authorization header) and saved as a blob.
+  const downloadTemplate = async () => {
+    setBulkDownloading(true); setBulkError('');
+    try {
+      const res = await api.get('/admin/colleges/bulk/template', { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'colleges-bulk-upload-template.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setBulkError('Could not download the template. Please try again.');
+    } finally {
+      setBulkDownloading(false);
+    }
+  };
+
+  const onPickBulkFile = (e) => {
+    const f = e.target.files?.[0] || null;
+    setBulkResult(null); setBulkError('');
+    if (f && !/\.(xlsx|xls|csv)$/i.test(f.name)) {
+      setBulkFile(null);
+      setBulkError('Please choose an .xlsx, .xls or .csv file.');
+      e.target.value = '';
+      return;
+    }
+    if (f && f.size > 5 * 1024 * 1024) {
+      setBulkFile(null);
+      setBulkError('File is larger than 5 MB. Please split it into smaller files.');
+      e.target.value = '';
+      return;
+    }
+    setBulkFile(f);
+  };
+
+  const onPickBulkImages = (e) => {
+    const list = Array.from(e.target.files || []);
+    setBulkResult(null); setBulkError('');
+    if (list.length > 200) { setBulkError('Please select at most 200 images per upload.'); e.target.value = ''; setBulkImages([]); return; }
+    const tooBig = list.find((x) => x.size > 5 * 1024 * 1024);
+    if (tooBig) { setBulkError(`"${tooBig.name}" is larger than 5 MB. Please compress it and select again.`); e.target.value = ''; setBulkImages([]); return; }
+    setBulkImages(list);
+  };
+
+  const uploadBulk = async () => {
+    if (!bulkFile) { setBulkError('Choose the filled Excel file first.'); return; }
+    setBulkUploading(true); setBulkError(''); setBulkResult(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', bulkFile);
+      bulkImages.forEach((img) => fd.append('images', img));
+      fd.append('duplicates', bulkDuplicates);
+      const res = await api.post('/admin/colleges/bulk-upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setBulkResult(res.data);
+      setBulkFile(null); setBulkImages([]);
+      if (bulkInputRef.current) bulkInputRef.current.value = '';
+      if (bulkImagesRef.current) bulkImagesRef.current.value = '';
+      setPage(1);
+      load(1, search);
+    } catch (err) {
+      setBulkError(err?.response?.data?.message || 'Upload failed. Please check the file and try again.');
+    } finally {
+      setBulkUploading(false);
+    }
+  };
+
+  const bulkBox = { border: '1px solid #e3e8ef', borderRadius: 12, padding: 16, marginBottom: 16, background: '#f8fafc' };
+  const bulkStat = (bg, color) => ({ flex: '1 1 100px', background: bg, color, borderRadius: 10, padding: '10px 12px', textAlign: 'center' });
+
   return (
     <div>
       <div className="mmc-admin-page-header">
@@ -181,7 +274,10 @@ export default function ManageColleges() {
           <h1>Manage Colleges</h1>
           <p>One record per college powers the public college hub, compare table and detail page.</p>
         </div>
-        <button className="btn btn-primary" onClick={openNew}>+ Add College</button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn btn-outline" onClick={openBulk}>⬆ Bulk Upload (Excel)</button>
+          <button className="btn btn-primary" onClick={openNew}>+ Add College</button>
+        </div>
       </div>
 
       <div className="mmc-admin-toolbar">
@@ -189,7 +285,7 @@ export default function ManageColleges() {
       </div>
 
       <div className="card">
-        {colleges.length === 0 ? <div className="empty-state">No colleges yet. Click "+ Add College" to create the first one.</div> : (
+        {colleges.length === 0 ? <div className="empty-state">No colleges yet. Click "+ Add College" or use "Bulk Upload (Excel)" to create the first ones.</div> : (
           <div className="table-wrap">
             <table>
               <thead>
@@ -233,6 +329,93 @@ export default function ManageColleges() {
         <AdminPagination pagination={pagination} onPageChange={setPage} />
       </div>
 
+      {/* ================= NEW: BULK UPLOAD MODAL ================= */}
+      {showBulk && (
+        <div className="mmc-admin-modal-backdrop" onClick={() => !bulkUploading && setShowBulk(false)}>
+          <div className="mmc-admin-modal" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
+            <h3>Bulk Upload Colleges</h3>
+
+            <div style={bulkBox}>
+              <strong>Step 1 — Download the template</strong>
+              <p style={{ margin: '6px 0 10px', fontSize: 14, color: '#5b6b82' }}>
+                The Excel file already has every column header and two sample rows. Fill one college per row,
+                delete the sample rows, then save. Only <b>Name</b> and <b>Location</b> are mandatory.
+              </p>
+              <button type="button" className="btn btn-outline" onClick={downloadTemplate} disabled={bulkDownloading}>
+                {bulkDownloading ? 'Preparing…' : '⬇ Download Excel Template'}
+              </button>
+            </div>
+
+            <div style={bulkBox}>
+              <strong>Step 2 — Upload the filled file</strong>
+              <div className="form-group" style={{ marginTop: 10 }}>
+                <label>Excel file (.xlsx, .xls or .csv, max 5 MB)</label>
+                <input ref={bulkInputRef} type="file" accept=".xlsx,.xls,.csv" onChange={onPickBulkFile} disabled={bulkUploading} />
+              </div>
+              <div className="form-group">
+                <label>College images (optional) — select all logos, covers and gallery photos together</label>
+                <input ref={bulkImagesRef} type="file" accept="image/*" multiple onChange={onPickBulkImages} disabled={bulkUploading} />
+                <small style={{ color: '#5b6b82' }}>
+                  {bulkImages.length ? `${bulkImages.length} image(s) selected.` : 'JPG, PNG, WEBP or GIF, max 5 MB each, up to 200.'}{' '}
+                  Type each file name in the Excel columns <b>LogoFile</b>, <b>ImageFile</b> or <b>GalleryFiles</b> (e.g. rvce-logo.png).
+                </small>
+              </div>
+              <div className="form-group">
+                <label>If a college with the same name already exists</label>
+                <select value={bulkDuplicates} onChange={(e) => setBulkDuplicates(e.target.value)} disabled={bulkUploading}>
+                  <option value="update">Update it (only the cells I filled in; blanks keep existing data)</option>
+                  <option value="skip">Skip it (leave the existing college untouched)</option>
+                </select>
+              </div>
+              <p style={{ margin: 0, fontSize: 13, color: '#5b6b82' }}>
+                Image names in Excel must match the selected file names exactly. You can also paste a full https:// image link in those columns.
+              </p>
+            </div>
+
+            {bulkError && <p className="error-state">{bulkError}</p>}
+
+            {bulkResult && (
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                  <div style={bulkStat('#e8f7ee', '#17753c')}><strong style={{ fontSize: 20 }}>{bulkResult.created}</strong><div style={{ fontSize: 12 }}>Added</div></div>
+                  <div style={bulkStat('#e8f1fd', '#1e5fbf')}><strong style={{ fontSize: 20 }}>{bulkResult.updated}</strong><div style={{ fontSize: 12 }}>Updated</div></div>
+                  <div style={bulkStat('#f1f3f6', '#4a5668')}><strong style={{ fontSize: 20 }}>{bulkResult.skipped}</strong><div style={{ fontSize: 12 }}>Skipped</div></div>
+                  <div style={bulkStat(bulkResult.failed ? '#fdecec' : '#f1f3f6', bulkResult.failed ? '#b42318' : '#4a5668')}><strong style={{ fontSize: 20 }}>{bulkResult.failed}</strong><div style={{ fontSize: 12 }}>Errors</div></div>
+                </div>
+                {bulkResult.imagesUploaded > 0 && <p style={{ margin: '0 0 8px', fontSize: 13, color: '#17753c' }}>🖼 {bulkResult.imagesUploaded} image(s) attached to colleges.</p>}
+                {bulkResult.warnings?.length > 0 && (
+                  <div style={{ maxHeight: 120, overflowY: 'auto', border: '1px solid #f1d9a8', background: '#fffaf0', borderRadius: 10, padding: '10px 14px', fontSize: 13, color: '#8a5a00', marginBottom: 10 }}>
+                    <strong>Imported, but some images were missing:</strong>
+                    <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{bulkResult.warnings.map((m, i) => <li key={i}>{m}</li>)}</ul>
+                  </div>
+                )}
+                {bulkResult.unusedImages?.length > 0 && (
+                  <p style={{ margin: '0 0 8px', fontSize: 13, color: '#5b6b82' }}>Not used by any row (discarded): {bulkResult.unusedImages.join(', ')}</p>
+                )}
+                {bulkResult.errors?.length > 0 && (
+                  <div style={{ maxHeight: 160, overflowY: 'auto', border: '1px solid #f3c6c6', background: '#fff7f7', borderRadius: 10, padding: '10px 14px', fontSize: 13, color: '#8a1f1f' }}>
+                    <strong>These rows were not imported — fix them in Excel and upload again:</strong>
+                    <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                      {bulkResult.errors.map((m, i) => <li key={i}>{m}</li>)}
+                    </ul>
+                    {bulkResult.failed > bulkResult.errors.length && <div style={{ marginTop: 6 }}>…and {bulkResult.failed - bulkResult.errors.length} more.</div>}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="mmc-admin-modal-actions">
+              <button type="button" className="btn btn-outline" onClick={() => setShowBulk(false)} disabled={bulkUploading}>
+                {bulkResult ? 'Close' : 'Cancel'}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={uploadBulk} disabled={bulkUploading || !bulkFile}>
+                {bulkUploading ? 'Uploading…' : 'Upload Colleges'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showModal && (
         <div className="mmc-admin-modal-backdrop" onClick={() => setShowModal(false)}>
           <div className="mmc-admin-modal mmc-mc-modal" onClick={(e) => e.stopPropagation()}>
@@ -245,7 +428,6 @@ export default function ManageColleges() {
                   <div className="form-group"><label>College Name *</label><input value={form.name} onChange={set('name')} required /></div>
                   <div className="form-group"><label>Code</label><input value={form.code} onChange={set('code')} placeholder="e.g. RVCE" /></div>
                   <div className="form-group"><label>Location (City) *</label><input value={form.location} onChange={set('location')} required /></div>
-                  {/* NEW: Area of Bangalore, drives the "Area" filter */}
                   <div className="form-group">
                     <label>Area in Bangalore</label>
                     <select value={form.area} onChange={set('area')}>
@@ -268,7 +450,6 @@ export default function ManageColleges() {
                     <label><input type="checkbox" checked={form.featured} onChange={set('featured')} /> Show as a "Top Pick" (home page slider &amp; colleges page)</label>
                   </div>
                 </div>
-                {/* NEW: Course Type, drives the "Course Type" filter */}
                 <div className="form-group">
                   <label>Course Type (study modes offered)</label>
                   <div className="mmc-mc-prog-list">

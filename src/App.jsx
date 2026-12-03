@@ -43,6 +43,7 @@ import ManageAssessments from './admin/ManageAssessments/ManageAssessments.jsx';
 import ManageCareerRoadmap from './admin/ManageCareerRoadmap/ManageCareerRoadmap.jsx';
 import ManagePayments from './admin/ManagePayments/ManagePayments.jsx';
 import ManageReferrals from './admin/ManageReferrals/ManageReferrals.jsx';
+import ManageReferralNetwork from './admin/ManageReferralNetwork/ManageReferralNetwork.jsx';
 import ManageCollegeReferrals from './admin/ManageCollegeReferrals/ManageCollegeReferrals.jsx';
 import ManageCollegeInterest from './admin/ManageCollegeInterest/ManageCollegeInterest.jsx';
 import ManageKcetData from './admin/ManageKcetData/ManageKcetData.jsx';
@@ -115,6 +116,7 @@ export default function App() {
               <Route path="career-roadmap" element={<ManageCareerRoadmap />} />
               <Route path="payments" element={<ManagePayments />} />
               <Route path="referrals" element={<ManageReferrals />} />
+              <Route path="referral-network" element={<ManageReferralNetwork />} />
               <Route path="college-referrals" element={<ManageCollegeReferrals />} />
               <Route path="college-interest" element={<ManageCollegeInterest />} />
               <Route path="kcet-data" element={<ManageKcetData />} />
