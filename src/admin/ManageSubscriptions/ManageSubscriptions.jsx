@@ -5,6 +5,13 @@ import '../AdminCommon.css';
 
 const emptyPlan = { name: '', durationInDays: 30, price: 0, features: '' };
 
+// Individual (pay-per-tool) prices. Keys must match the backend /admin/tool-prices fields.
+const TOOL_PRICE_FIELDS = [
+  { key: 'assessment', label: 'Career Assessment', hint: 'One-time fee for a single Career Assessment attempt' },
+  { key: 'kcet', label: 'KCET Predictor', hint: 'One-time fee to unlock one KCET prediction' },
+  { key: 'pgcet', label: 'PGCET Predictor', hint: 'One-time fee to unlock one PGCET prediction' },
+];
+
 export default function ManageSubscriptions() {
   const [tab, setTab] = useState('subscriptions');
   const [plans, setPlans] = useState([]);
@@ -15,11 +22,23 @@ export default function ManageSubscriptions() {
   const [form, setForm] = useState(emptyPlan);
   const [editingId, setEditingId] = useState(null);
 
+  // ---- individual tool pricing ----
+  const [toolPrices, setToolPrices] = useState({ assessment: '', kcet: '', pgcet: '' });
+  const [toolMsg, setToolMsg] = useState({ type: '', text: '' });
+  const [toolSaving, setToolSaving] = useState(false);
+
   const loadPlans = () => api.get('/admin/subscription-plans').then((res) => setPlans(res.data.plans));
   const loadSubs = (p = page) => api.get('/admin/subscriptions', { params: { page: p, limit: 15 } })
     .then((res) => { setSubs(res.data.subscriptions); setPagination(res.data.pagination); });
+  const loadToolPrices = () => api.get('/admin/tool-prices')
+    .then((res) => setToolPrices({
+      assessment: res.data.prices.assessment,
+      kcet: res.data.prices.kcet,
+      pgcet: res.data.prices.pgcet,
+    }))
+    .catch(() => setToolMsg({ type: 'error', text: 'Could not load tool prices.' }));
 
-  useEffect(() => { loadPlans(); }, []);
+  useEffect(() => { loadPlans(); loadToolPrices(); }, []);
   useEffect(() => { if (tab === 'subscriptions') loadSubs(page); }, [tab, page]); // eslint-disable-line
 
   const openNew = () => { setForm(emptyPlan); setEditingId(null); setShowModal(true); };
@@ -40,12 +59,42 @@ export default function ManageSubscriptions() {
     loadPlans();
   };
 
+  const saveToolPrices = async (e) => {
+    e.preventDefault();
+    setToolMsg({ type: '', text: '' });
+    for (const f of TOOL_PRICE_FIELDS) {
+      const v = Number(toolPrices[f.key]);
+      if (!Number.isFinite(v) || v < 1) {
+        setToolMsg({ type: 'error', text: `${f.label} price must be at least ₹1.` });
+        return;
+      }
+    }
+    setToolSaving(true);
+    try {
+      const res = await api.put('/admin/tool-prices', {
+        assessment: Number(toolPrices.assessment),
+        kcet: Number(toolPrices.kcet),
+        pgcet: Number(toolPrices.pgcet),
+      });
+      setToolPrices({
+        assessment: res.data.prices.assessment,
+        kcet: res.data.prices.kcet,
+        pgcet: res.data.prices.pgcet,
+      });
+      setToolMsg({ type: 'success', text: 'Prices saved. Students will see the new prices right away.' });
+    } catch (err) {
+      setToolMsg({ type: 'error', text: err.response?.data?.message || 'Could not save prices.' });
+    } finally {
+      setToolSaving(false);
+    }
+  };
+
   return (
     <div>
       <div className="mmc-admin-page-header">
         <div>
           <h1>Subscriptions</h1>
-          <p>Manage subscription plans and view purchased subscriptions.</p>
+          <p>Manage subscription plans, individual tool prices and view purchased subscriptions.</p>
         </div>
         {tab === 'plans' && <button className="btn btn-primary" onClick={openNew}>+ New Plan</button>}
       </div>
@@ -53,9 +102,10 @@ export default function ManageSubscriptions() {
       <div className="mmc-dash-tabs" style={{ marginBottom: 20 }}>
         <button className={tab === 'subscriptions' ? 'active' : ''} onClick={() => setTab('subscriptions')}>Purchased Subscriptions</button>
         <button className={tab === 'plans' ? 'active' : ''} onClick={() => setTab('plans')}>Plans</button>
+        <button className={tab === 'toolPrices' ? 'active' : ''} onClick={() => setTab('toolPrices')}>Career Tool Pricing</button>
       </div>
 
-      {tab === 'plans' ? (
+      {tab === 'plans' && (
         <div className="card">
           <div className="table-wrap">
             <table>
@@ -77,7 +127,35 @@ export default function ManageSubscriptions() {
             </table>
           </div>
         </div>
-      ) : (
+      )}
+
+      {tab === 'toolPrices' && (
+        <form className="card" style={{ padding: 24, maxWidth: 560 }} onSubmit={saveToolPrices}>
+          <h3 style={{ marginTop: 0 }}>Individual Career Tool Prices</h3>
+          <p style={{ color: '#6b7a90', marginTop: 0 }}>
+            What a student pays to use a single tool without a subscription. Changes show on the student dashboard and are charged at checkout.
+          </p>
+          {TOOL_PRICE_FIELDS.map((f) => (
+            <div className="form-group" key={f.key}>
+              <label>{f.label} (₹)</label>
+              <input
+                type="number" min="1" step="1" required
+                value={toolPrices[f.key]}
+                onChange={(e) => setToolPrices({ ...toolPrices, [f.key]: e.target.value })}
+              />
+              <small style={{ color: '#6b7a90' }}>{f.hint}</small>
+            </div>
+          ))}
+          {toolMsg.text && (
+            <p className={toolMsg.type === 'success' ? 'mmc-success-msg' : 'mmc-error-msg'} style={toolMsg.type === 'error' ? { color: '#c0392b' } : undefined}>
+              {toolMsg.text}
+            </p>
+          )}
+          <button className="btn btn-primary" disabled={toolSaving}>{toolSaving ? 'Saving...' : 'Save Prices'}</button>
+        </form>
+      )}
+
+      {tab === 'subscriptions' && (
         <div className="card">
           <div className="table-wrap">
             <table>

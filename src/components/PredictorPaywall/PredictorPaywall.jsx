@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/api.js';
 import { loadRazorpayScript } from '../../utils/razorpay.js';
-import { useAuth } from '../../context/useAuth.js';;
+import { useAuth } from '../../context/useAuth.js';
 import './PredictorPaywall.css';
 
 // Dev/demo only - see the matching server-side ALLOW_DEV_SKIP_PAYMENT flag.
@@ -26,6 +26,9 @@ export default function PredictorPaywall({ predictorName, oneTimeFee, formData, 
   const [error, setError] = useState('');
   const navigate = useNavigate();
   const { student } = useAuth();
+
+  // "KCET" -> "kcet", "PGCET" -> "pgcet": tells the server which exam's price to charge
+  const examType = String(predictorName || '').toLowerCase() === 'pgcet' ? 'pgcet' : 'kcet';
 
   useEffect(() => {
     api.get('/subscription-plans').then((res) => {
@@ -99,7 +102,8 @@ export default function PredictorPaywall({ predictorName, oneTimeFee, formData, 
   const payOneTime = async () => {
     setError(''); setOneTimeProcessing(true);
     try {
-      const payRes = await api.post('/predictors/pay');
+      // examType makes the server charge the price the admin set for THIS exam
+      const payRes = await api.post('/predictors/pay', { examType });
       const { payment, razorpayOrderId, razorpayKeyId, amount, currency } = payRes.data;
 
       const loaded = await loadRazorpayScript();

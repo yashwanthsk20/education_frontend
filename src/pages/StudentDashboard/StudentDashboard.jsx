@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { getImageUrl } from '../../api/api.js';
-import { useAuth } from '../../context/useAuth.js';;
+import { useAuth } from '../../context/useAuth.js';
 import OutlineIcon from '../../components/icons/OutlineIcon.jsx';
 import CareerReportCard from '../../components/CareerReportCard/CareerReportCard.jsx';
 import EducationPathSection from '../../components/EducationPathSection/EducationPathSection.jsx';
@@ -26,21 +26,26 @@ const KYC_STATUS_META = {
   rejected: { label: 'Rejected', cls: 'is-rejected' },
 };
 
+// Prices are NOT hard-coded here any more - they come from the admin panel
+// (Subscriptions > Career Tool Pricing) via data.toolPrices. These are only
+// a fallback in case the server does not send them.
+const DEFAULT_TOOL_PRICES = { assessment: 199, kcet: 99, pgcet: 99 };
+
 const TOOLS = [
   {
     key: 'assessment', title: 'Career Assessment', theme: 'orange', icon: 'compass',
     blurb: 'Discover the streams and careers that fit your interests, aptitude and values.',
-    to: '/career-assessment', price: '₹199 one-time',
+    to: '/career-assessment',
   },
   {
     key: 'kcet', title: 'KCET Predictor', theme: 'blue', icon: 'cap',
     blurb: 'See which colleges you can realistically get into based on your KCET rank.',
-    to: '/kcet-predictor', price: '₹99 one-time',
+    to: '/kcet-predictor',
   },
   {
     key: 'pgcet', title: 'PGCET Predictor', theme: 'purple', icon: 'book',
     blurb: 'Match your PGCET rank against real cutoffs across Karnataka colleges.',
-    to: '/pgcet-predictor', price: '₹99 one-time',
+    to: '/pgcet-predictor',
   },
 ];
 
@@ -73,16 +78,16 @@ export default function StudentDashboard() {
   }, []);
 
   useEffect(() => {
-  if (!viewingReport) return undefined;
-  const onKey = (e) => { if (e.key === 'Escape') setViewingReport(null); };
-  const prev = document.body.style.overflow;
-  document.body.style.overflow = 'hidden';
-  window.addEventListener('keydown', onKey);
-  return () => {
-    document.body.style.overflow = prev;
-    window.removeEventListener('keydown', onKey);
-  };
-}, [viewingReport]);
+    if (!viewingReport) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setViewingReport(null); };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [viewingReport]);
 
   const saveProfile = async (e) => {
     e.preventDefault();
@@ -113,6 +118,7 @@ export default function StudentDashboard() {
   if (!data) return <div className="loading-state">Loading your dashboard...</div>;
 
   const access = data.moduleAccess || { subscription: false, assessment: false, kcet: false, pgcet: false };
+  const toolPrices = { ...DEFAULT_TOOL_PRICES, ...(data.toolPrices || {}) };
   const unlockedCount = ['assessment', 'kcet', 'pgcet'].filter((k) => access[k]).length;
   const kyc = data.profile?.kyc || {};
   const kycMeta = KYC_STATUS_META[kyc.status || 'not_submitted'];
@@ -286,7 +292,9 @@ export default function StudentDashboard() {
                     <h4>{t.title}</h4>
                     <p>{t.blurb}</p>
                     <div className="mmc-dash-tool-card-footer">
-                      <span className="mmc-dash-tool-price">{access[t.key] ? 'Included' : t.price}</span>
+                      <span className="mmc-dash-tool-price">
+                        {access[t.key] ? 'Included' : `₹${toolPrices[t.key]} one-time`}
+                      </span>
                       <span className="mmc-dash-tool-btn">
                         {access[t.key] ? '' : 'Unlock'} <OutlineIcon name="arrow" size={13} />
                       </span>
@@ -358,17 +366,17 @@ export default function StudentDashboard() {
                   {referral && referral.agreementAccepted === false ? (
                     <p className="mmc-rp-locked">🔒 Accept the Referral Terms &amp; Conditions below to unlock your referral link.</p>
                   ) : (
-                  <div className="mmc-referral-link">
-                    <input readOnly value={referralLink} />
-                    <button type="button" className="btn btn-secondary" onClick={copyLink}>{copied ? 'Copied ✓' : 'Copy'}</button>
-                    <a
-                      className="mmc-dash-whatsapp-btn"
-                      href={`https://wa.me/?text=${encodeURIComponent(`Check out MapMyCareer360 for career guidance & college admissions: ${referralLink}`)}`}
-                      target="_blank" rel="noreferrer"
-                    >
-                      <OutlineIcon name="whatsapp" size={16} /> Share
-                    </a>
-                  </div>
+                    <div className="mmc-referral-link">
+                      <input readOnly value={referralLink} />
+                      <button type="button" className="btn btn-secondary" onClick={copyLink}>{copied ? 'Copied ✓' : 'Copy'}</button>
+                      <a
+                        className="mmc-dash-whatsapp-btn"
+                        href={`https://wa.me/?text=${encodeURIComponent(`Check out MapMyCareer360 for career guidance & college admissions: ${referralLink}`)}`}
+                        target="_blank" rel="noreferrer"
+                      >
+                        <OutlineIcon name="whatsapp" size={16} /> Share
+                      </a>
+                    </div>
                   )}
                 </div>
               </div>
@@ -470,20 +478,20 @@ export default function StudentDashboard() {
         </div>
       </section>
 
-     {viewingReport && (
-  <div className="mmc-dash-report-modal-backdrop" onClick={() => setViewingReport(null)}>
-    <div className="mmc-dash-report-modal" onClick={(e) => e.stopPropagation()}>
-      <div className="mmc-dash-report-modal-bar">
-        <strong>{viewingReport.result?.archetype || 'Career Assessment Report'}</strong>
-        <button type="button" className="mmc-dash-report-modal-close" onClick={() => setViewingReport(null)} aria-label="Close">×</button>
-      </div>
-      <div className="mmc-dash-report-modal-body">
-        <CareerReportCard report={viewingReport} studentName={student?.fullName} />
-        <EducationPathSection report={viewingReport} />
-      </div>
-    </div>
-  </div>
-)}
+      {viewingReport && (
+        <div className="mmc-dash-report-modal-backdrop" onClick={() => setViewingReport(null)}>
+          <div className="mmc-dash-report-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="mmc-dash-report-modal-bar">
+              <strong>{viewingReport.result?.archetype || 'Career Assessment Report'}</strong>
+              <button type="button" className="mmc-dash-report-modal-close" onClick={() => setViewingReport(null)} aria-label="Close">×</button>
+            </div>
+            <div className="mmc-dash-report-modal-body">
+              <CareerReportCard report={viewingReport} studentName={student?.fullName} />
+              <EducationPathSection report={viewingReport} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
