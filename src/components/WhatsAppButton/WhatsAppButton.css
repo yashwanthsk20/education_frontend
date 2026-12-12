@@ -42,3 +42,5 @@
   .mmc-whatsapp-float { bottom: 16px; right: 16px; width: 50px; height: 50px; font-size: 1.4rem; }
   .mmc-whatsapp-tooltip { display: none; }
 }
+.mmc-whatsapp-float { position: fixed; z-index: 9999; pointer-events: auto; }
+.mmc-whatsapp-tooltip { pointer-events: none; }

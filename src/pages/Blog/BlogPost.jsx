@@ -1,13 +1,56 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import MotionReveal from '../../motion/MotionReveal.jsx';
 import OutlineIcon from '../../components/icons/OutlineIcon.jsx';
 import { formatBlogDate, getBlogPost } from './blogData.js';
+import { fetchBlogPost, blogImageUrl } from './blogApi.js';
 import './Blog.css';
+
+const IMAGE_BLOCK = /^!\[(.*?)\]\((.+?)\)$/;
+
+function renderBody(body) {
+  return body.map((block, i) => {
+    const img = block.match(IMAGE_BLOCK);
+    if (img) {
+      return (
+        <img
+          key={i}
+          src={blogImageUrl(img[2])}
+          alt={img[1]}
+          loading="lazy"
+          style={{ maxWidth: '100%', height: 'auto', borderRadius: 14, margin: '20px 0', display: 'block' }}
+        />
+      );
+    }
+    return <p key={i} style={{ whiteSpace: 'pre-line' }}>{block}</p>;
+  });
+}
 
 export default function BlogPost() {
   const { slug } = useParams();
-  const post = getBlogPost(slug);
+  const [post, setPost] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    fetchBlogPost(slug)
+      .then((p) => { if (alive) setPost(p); })
+      .catch(() => {
+        // Not in the database - fall back to the built-in sample posts
+        if (alive) setPost(getBlogPost(slug) || null);
+      })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [slug]);
+
+  if (loading) {
+    return (
+      <div className="mmc-blog-page">
+        <div className="container"><p className="mmc-blog-count">Loading...</p></div>
+      </div>
+    );
+  }
 
   if (!post) {
     return (
@@ -41,14 +84,14 @@ export default function BlogPost() {
           </p>
         </MotionReveal>
 
-        <MotionReveal delay={80} className="mmc-blog-article-media">
-          <img src={post.image} alt="" />
-        </MotionReveal>
+        {post.image && (
+          <MotionReveal delay={80} className="mmc-blog-article-media">
+            <img src={post.image} alt="" />
+          </MotionReveal>
+        )}
 
         <MotionReveal delay={120} className="mmc-blog-article-body">
-          {post.body.map((paragraph) => (
-            <p key={paragraph.slice(0, 24)}>{paragraph}</p>
-          ))}
+          {renderBody(post.body || [])}
         </MotionReveal>
       </div>
     </article>

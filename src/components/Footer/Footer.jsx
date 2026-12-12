@@ -26,7 +26,8 @@ export default function Footer() {
           <address className="mmc-footer-address">
             <span className="mmc-footer-line">
               <OutlineIcon name="pin" size={16} />
-              <span>Kasturi Nagar, Bangalore, Karnataka, India</span>
+              <span>MapMyCareer 360, 38/11, 2nd Floor, 3rd Cross, G Block,
+Sahakarnagar, Bengaluru, Karnataka, INDIA 560 092</span>
             </span>
             <a className="mmc-footer-line" href="tel:+919008804368">
               <OutlineIcon name="phone" size={16} />
@@ -61,7 +62,7 @@ export default function Footer() {
             <a href="https://www.instagram.com/mapmycareer360" target="_blank" rel="noreferrer" aria-label="Instagram">
               <OutlineIcon name="instagram" size={18} />
             </a>
-            <a href="https://wa.link/czgq77" target="_blank" rel="noreferrer" aria-label="WhatsApp">
+          <a href="https://wa.me/919008804368" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">
               <OutlineIcon name="whatsapp" size={18} />
             </a>
           </div>
